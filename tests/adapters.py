@@ -29,7 +29,10 @@ def run_linear(
         Float[Tensor, "... d_out"]: The transformed output of your linear module.
     """
 
-    raise NotImplementedError
+    from cs336_basics.linear import Linear  # 或 from your_module import Linear
+    layer = Linear(d_in, d_out, device=weights.device, dtype=weights.dtype)
+    layer.load_state_dict({"W": weights})
+    return layer(in_features)
 
 
 def run_embedding(
@@ -51,7 +54,10 @@ def run_embedding(
         Float[Tensor, "... d_model"]: Batch of embeddings returned by your Embedding layer.
     """
 
-    raise NotImplementedError
+    from cs336_basics.embedding import Embedding  # 或你的 Embedding 所在模块
+    layer = Embedding(vocab_size, d_model, device=weights.device, dtype=weights.dtype)
+    layer.load_state_dict({"weight": weights})
+    return layer(token_ids)
 
 
 def run_swiglu(
@@ -83,7 +89,14 @@ def run_swiglu(
     # swiglu.w1.weight.data = w1_weight
     # swiglu.w2.weight.data = w2_weight
     # swiglu.w3.weight.data = w3_weight
-    raise NotImplementedError
+    from cs336_basics.swiglu import SwiGLU  # 或你的 SwiGLU 所在模块
+    layer = SwiGLU(d_model, d_ff, device=w1_weight.device, dtype=w1_weight.dtype)
+    layer.load_state_dict({
+        "w1.W": w1_weight,
+        "w2.W": w2_weight,
+        "w3.W": w3_weight,
+    })
+    return layer(in_features)
 
 
 def run_scaled_dot_product_attention(
@@ -104,7 +117,8 @@ def run_scaled_dot_product_attention(
     Returns:
         Float[Tensor, " ... queries d_v"]: Output of SDPA
     """
-    raise NotImplementedError
+    from cs336_basics.attention import scaled_dot_product_attention
+    return scaled_dot_product_attention(Q=Q, K=K, V=V, mask=mask)
 
 
 def run_multihead_self_attention(
@@ -138,7 +152,21 @@ def run_multihead_self_attention(
         Float[Tensor, " ... sequence_length d_out"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    raise NotImplementedError
+    from cs336_basics.multihead import CausalMultiHeadSelfAttention
+    device = in_features.device
+    dtype = in_features.dtype
+    mha = CausalMultiHeadSelfAttention(
+        d_model, num_heads, device=device, dtype=dtype
+    )
+    mha.load_state_dict(
+        {
+            "q_proj.W": q_proj_weight,
+            "k_proj.W": k_proj_weight,
+            "v_proj.W": v_proj_weight,
+            "out_proj.W": o_proj_weight,
+        }
+    )
+    return mha(in_features)
 
 
 def run_multihead_self_attention_with_rope(
@@ -178,7 +206,27 @@ def run_multihead_self_attention_with_rope(
         Float[Tensor, " ... sequence_length d_out"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    raise NotImplementedError
+    from cs336_basics.multihead_withrope import CausalMultiHeadSelfAttentionWithRoPE
+
+    device = in_features.device
+    dtype = in_features.dtype
+    mha = CausalMultiHeadSelfAttentionWithRoPE(
+        d_model=d_model,
+        num_heads=num_heads,
+        max_seq_len=max_seq_len,
+        theta=theta,
+        device=device,
+        dtype=dtype,
+    )
+    mha.load_state_dict(
+        {
+            "q_proj.W": q_proj_weight,
+            "k_proj.W": k_proj_weight,
+            "v_proj.W": v_proj_weight,
+            "out_proj.W": o_proj_weight,
+        }
+    )
+    return mha(in_features, token_positions=token_positions)
 
 
 def run_rope(
@@ -200,7 +248,12 @@ def run_rope(
     Returns:
         Float[Tensor, " ... sequence_length d_k"]: Tensor with RoPEd input.
     """
-    raise NotImplementedError
+    from cs336_basics.rope import RoPE
+    rope = RoPE(
+        theta=theta, d_k=d_k, max_seq_len=max_seq_len,
+        device=in_query_or_key.device,
+    )
+    return rope(in_query_or_key, token_positions)
 
 
 def run_transformer_block(
@@ -378,7 +431,12 @@ def run_rmsnorm(
         Float[Tensor,"... d_model"]: Tensor of with the same shape as `in_features` with the output of running
         RMSNorm of the `in_features`.
     """
-    raise NotImplementedError
+    from cs336_basics.rmsnorm import RMSNorm  # 按实际路径改
+    layer = RMSNorm(d_model=d_model, eps=eps,
+                    device=weights.device, dtype=weights.dtype)
+    layer.load_state_dict({"weight": weights})
+    return layer(in_features)
+
 
 
 def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
@@ -431,7 +489,8 @@ def run_softmax(in_features: Float[Tensor, " ..."], dim: int) -> Float[Tensor, "
         Float[Tensor, "..."]: Tensor of with the same shape as `in_features` with the output of
         softmax normalizing the specified `dim`.
     """
-    raise NotImplementedError
+    from cs336_basics.softmax import softmax
+    return softmax(in_features, dim)
 
 
 def run_cross_entropy(
@@ -449,8 +508,10 @@ def run_cross_entropy(
     Returns:
         Float[Tensor, ""]: The average cross-entropy loss across examples.
     """
-    raise NotImplementedError
-
+    logsumexp = torch.logsumexp(inputs, dim=-1, keepdim=True)
+    log_probs = inputs - logsumexp
+    nll = -log_probs.gather(dim=-1, index=targets.unsqueeze(-1).long()).squeeze(-1)
+    return nll.mean()
 
 def run_gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm: float) -> None:
     """Given a set of parameters, clip their combined gradients to have l2 norm at most max_l2_norm.
@@ -461,16 +522,18 @@ def run_gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm:
 
     The gradients of the parameters (parameter.grad) should be modified in-place.
     """
-    raise NotImplementedError
+    from torch.nn.utils import clip_grad_norm_
+    clip_grad_norm_(parameters, max_l2_norm)
 
 
 def get_adamw_cls() -> Any:
     """
     Returns a torch.optim.Optimizer that implements AdamW.
     """
-    raise NotImplementedError
+    from cs336_basics.Train.AdamW import AdamW
+    return AdamW
 
-
+import math
 def run_get_lr_cosine_schedule(
     it: int,
     max_learning_rate: float,
@@ -496,8 +559,22 @@ def run_get_lr_cosine_schedule(
     Returns:
         Learning rate at the given iteration under the specified schedule.
     """
-    raise NotImplementedError
-
+    alpha_max = max_learning_rate
+    alpha_min = min_learning_rate
+    Tw = warmup_iters
+    Tc = cosine_cycle_iters
+    if it < Tw:
+        return (it / Tw) * alpha_max
+    if it <= Tc:
+        # it == Tw 时 progress=0，得到 alpha_max；it == Tc 时 progress=1，得到 alpha_min
+        denom = Tc - Tw
+        if denom == 0:
+            return alpha_min  #这一步与逻辑无关，没有实际意义，相当于分母不为0的安全网，正常情况下Tc不可能等于Tw
+        progress = (it - Tw) / denom
+        return alpha_min + 0.5 * (1.0 + math.cos(progress * math.pi)) * (
+            alpha_max - alpha_min
+        )
+    return alpha_min
 
 def run_save_checkpoint(
     model: torch.nn.Module,
@@ -515,7 +592,12 @@ def run_save_checkpoint(
             we've completed.
         out (str | os.PathLike | BinaryIO | IO[bytes]): Path or file-like object to serialize the model, optimizer, and iteration to.
     """
-    raise NotImplementedError
+    checkpoint = {
+        "model": model.state_dict(),
+        "optimizer": optimizer.state_dict(),
+        "iteration": iteration,
+    }
+    torch.save(checkpoint, out)
 
 
 def run_load_checkpoint(
@@ -536,8 +618,13 @@ def run_load_checkpoint(
     Returns:
         int: the previously-serialized number of iterations.
     """
-    raise NotImplementedError
-
+    try:
+        checkpoint = torch.load(src, map_location="cpu", weights_only=False)
+    except TypeError:
+        checkpoint = torch.load(src, map_location="cpu")
+    model.load_state_dict(checkpoint["model"])
+    optimizer.load_state_dict(checkpoint["optimizer"])
+    return int(checkpoint["iteration"])
 
 def get_tokenizer(
     vocab: dict[int, bytes],

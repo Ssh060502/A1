@@ -22,10 +22,10 @@ def find_chunk_boundaries(
 
     # Initial guesses for chunk boundary locations, uniformly spaced
     # Chunks start on previous index, don't include last index
-    chunk_boundaries = [i * chunk_size for i in range(desired_num_chunks + 1)]
-    chunk_boundaries[-1] = file_size
+    chunk_boundaries = [i * chunk_size for i in range(desired_num_chunks + 1)]  #假设4段，那么就切4+1=5刀
+    chunk_boundaries[-1] = file_size   #确保最后一刀的索引是文件大小
 
-    mini_chunk_size = 4096  # Read ahead by 4k bytes at a time
+    mini_chunk_size = 4096  # Read ahead by 4k bytes at a time, 1KB=1024bytes, 4096是经典缓冲区, chunk_size很大，举例：250MB
 
     for bi in range(1, len(chunk_boundaries) - 1):
         initial_position = chunk_boundaries[bi]
